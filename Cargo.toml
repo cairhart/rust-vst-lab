@@ -9,6 +9,7 @@ members = [
     "plugins/gba_vst",
     "plugins/wool_filter",
     "plugins/neon_elephant",
+    "plugins/geode_synth",
     "xtask",
 ]
 resolver = "2"

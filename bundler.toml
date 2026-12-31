@@ -21,3 +21,6 @@ name = "WoolFilter"
 
 [neon_elephant]
 name = "NeonElephant"
+
+[geode_synth]
+name = "GeodeSynth"

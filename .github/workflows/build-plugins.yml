@@ -9,7 +9,7 @@ on:
       plugins:
         description: "Space-separated pure-Rust plugin packages to bundle"
         required: false
-        default: "orbit_arp bellify wool_filter neon_elephant node_dsp"
+        default: "orbit_arp bellify wool_filter neon_elephant geode_synth node_dsp"
 
 permissions:
   contents: write
@@ -83,7 +83,7 @@ jobs:
       - name: Bundle pure-Rust VST3 and CLAP plugins
         shell: bash
         env:
-          PLUGINS: ${{ github.event.inputs.plugins || 'orbit_arp bellify wool_filter neon_elephant node_dsp' }}
+          PLUGINS: ${{ github.event.inputs.plugins || 'orbit_arp bellify wool_filter neon_elephant geode_synth node_dsp' }}
         run: |
           set -euo pipefail
           for pkg in $PLUGINS; do
