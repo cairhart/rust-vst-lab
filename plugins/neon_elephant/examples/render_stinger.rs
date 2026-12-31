@@ -14,7 +14,7 @@ use neon_elephant::neon_render::{
 const WIDTH: usize = 1080;
 const HEIGHT: usize = 1920;
 const FPS: usize = 60;
-const DURATION_S: usize = 16;
+const DURATION_S: usize = 18;
 const TOTAL_FRAMES: usize = FPS * DURATION_S;
 const SAMPLE_RATE: f32 = 44_100.0;
 const SAMPLES_PER_FRAME: usize = 44_100 / FPS; // Exact 735 samples/frame @ 44.1 kHz
@@ -183,9 +183,9 @@ fn build_synth_events() -> Vec<(f32, u8, f32, f32)> {
     for rep in 0..2 {
         let base_beat = rep as f32 * 16.0;
         for &(b, note, vel, pan) in motif {
-            let t = 0.22 + (base_beat + b) * beat_s;
-            // Stop new dry notes around 13.6s so the final 2.4s showcases pure stereo echo + reverb tail!
-            if t < 13.65 {
+            let t = 0.20 + (base_beat + b) * beat_s;
+            // Stop new dry notes around 15.2s so the final 2.8s showcases pure stereo echo + cathedral reverb tail!
+            if t < 15.25 {
                 events.push((t, note, vel, pan));
             }
         }
@@ -208,54 +208,63 @@ fn ease_out_back(t: f32) -> f32 {
     1.0 + c3 * (x - 1.0).powi(3) + c1 * (x - 1.0).powi(2)
 }
 
-/// Choreographed 4-act ElephantEngine parameters synced with visual build stages:
-/// - Act 1 (0.0..4.2s): 100% Dry (Inkscape vector drawing)
-/// - Act 2 (4.2..7.4s): Neon tubes ignite + Lush FDN Reverb blooms open (`REVERB MIX 0% -> 62%`)
-/// - Act 3 (7.4..10.6s): Hardware VST assembles around glowing elephant (`SPACE 68%`, `REVERB 62%`)
-/// - Act 4 (10.6..16.0s): Stereo Ping-Pong Echo cranks open (`ECHO MIX 0% -> 82%`, `FEEDBACK 35% -> 74%`)!
+/// Choreographed 5-act ElephantEngine parameters synced with visual build stages:
+/// - Act 1 (0.0..3.4s): 100% Dry (Inkscape vector drawing)
+/// - Act 2 (3.4..6.0s): Neon tubes ignite + Lush FDN Reverb blooms open (`REVERB MIX 0% -> 68%`)
+/// - Act 3 (6.0..9.6s): Cut to NodeDSP visual patch mixer (`ECHO MIX 0% -> 46%`, showing full signal graph live!)
+/// - Act 4 (9.6..12.6s): Hardware VST assembles around glowing elephant
+/// - Act 5 (12.6..18.0s): Full live performance (`ECHO MIX 46% -> 88%`, `FEEDBACK -> 84%`, `SPACE -> 95%`)!
 fn elephant_params_at(t: f32) -> ElephantConfig {
-    let reverb_mix = if t < 4.2 {
+    let reverb_mix = if t < 3.4 {
         0.0
-    } else if t < 6.4 {
-        ease_in_out((t - 4.2) / 2.2) * 0.72
-    } else if t < 13.4 {
-        0.72
+    } else if t < 5.4 {
+        ease_in_out((t - 3.4) / 2.0) * 0.68
+    } else if t < 14.4 {
+        0.68
     } else {
-        0.72 + ease_in_out((t - 13.4) / 2.0) * 0.24
+        0.68 + ease_in_out((t - 14.4) / 2.2) * 0.26
     };
 
-    let reverb_space = if t < 4.2 {
+    let reverb_space = if t < 3.4 {
         0.25
-    } else if t < 6.8 {
-        0.25 + ease_in_out((t - 4.2) / 2.6) * 0.50
-    } else if t < 13.4 {
+    } else if t < 5.8 {
+        0.25 + ease_in_out((t - 3.4) / 2.4) * 0.50
+    } else if t < 14.4 {
         0.75
     } else {
-        0.75 + ease_in_out((t - 13.4) / 2.2) * 0.22
+        0.75 + ease_in_out((t - 14.4) / 2.4) * 0.20
     };
 
-    let echo_mix = if t < 10.6 {
+    let echo_mix = if t < 6.4 {
         0.0
-    } else if t < 12.8 {
-        ease_in_out((t - 10.6) / 2.2) * 0.85
+    } else if t < 8.4 {
+        ease_in_out((t - 6.4) / 2.0) * 0.46
+    } else if t < 12.6 {
+        0.46
+    } else if t < 14.6 {
+        0.46 + ease_in_out((t - 12.6) / 2.0) * 0.42
     } else {
-        0.85
+        0.88
     };
 
-    let echo_feedback = if t < 10.6 {
+    let echo_feedback = if t < 6.4 {
         0.34
-    } else if t < 13.2 {
-        0.34 + ease_in_out((t - 10.6) / 2.6) * 0.46
+    } else if t < 8.8 {
+        0.34 + ease_in_out((t - 6.4) / 2.4) * 0.26
+    } else if t < 12.6 {
+        0.60
+    } else if t < 15.0 {
+        0.60 + ease_in_out((t - 12.6) / 2.4) * 0.24
     } else {
-        0.80
+        0.84
     };
 
-    let echo_time_ms = if t < 12.8 {
+    let echo_time_ms = if t < 13.8 {
         300.0
-    } else if t < 14.8 {
-        300.0 + ease_in_out((t - 12.8) / 2.0) * 140.0
+    } else if t < 16.0 {
+        300.0 + ease_in_out((t - 13.8) / 2.2) * 150.0
     } else {
-        440.0
+        450.0
     };
 
     ElephantConfig {
@@ -758,6 +767,281 @@ impl ReelFrame {
         );
     }
 
+    /// Draw a smooth cubic Bezier NodeDSP patch cable + live traveling signal pulse dot!
+    #[allow(clippy::too_many_arguments)]
+    fn draw_dsp_wire(
+        &mut self,
+        p0: (f32, f32),
+        p1: (f32, f32),
+        col: [f32; 3],
+        alpha: f32,
+        pulse_phase: f32,
+        pulse_energy: f32,
+        loop_under: f32,
+    ) {
+        if alpha <= 0.005 {
+            return;
+        }
+        let (x0, y0) = p0;
+        let (x1, y1) = p1;
+        let (c1x, c1y, c2x, c2y) = if loop_under > 0.5 {
+            (x0 + 55.0, y0 + loop_under, x1 - 55.0, y1 + loop_under)
+        } else {
+            let span = ((x1 - x0).abs() * 0.48).max(46.0);
+            (x0 + span, y0, x1 - span, y1)
+        };
+
+        let segs = 28usize;
+        let eval = |u: f32| -> (f32, f32) {
+            let mu = 1.0 - u;
+            let x = mu * mu * mu * x0
+                + 3.0 * mu * mu * u * c1x
+                + 3.0 * mu * u * u * c2x
+                + u * u * u * x1;
+            let y = mu * mu * mu * y0
+                + 3.0 * mu * mu * u * c1y
+                + 3.0 * mu * u * u * c2y
+                + u * u * u * y1;
+            (x, y)
+        };
+
+        let mut prev = eval(0.0);
+        for s in 1..=segs {
+            let cur = eval(s as f32 / segs as f32);
+            // Soft outer cable glow + crisp core wire
+            self.draw_line(prev.0, prev.1, cur.0, cur.1, col, 6.0, 0.16 * alpha);
+            self.draw_line(prev.0, prev.1, cur.0, cur.1, col, 2.5, 0.90 * alpha);
+            prev = cur;
+        }
+
+        // Animated signal packet dots streaming along the cable!
+        if pulse_energy > 0.02 {
+            for k in 0..2 {
+                let u = (pulse_phase + k as f32 * 0.5).fract();
+                let (px, py) = eval(u);
+                let e = (0.35 + 0.65 * pulse_energy).clamp(0.0, 1.0) * alpha;
+                self.draw_circle_filled(px, py, 8.5, col, 0.28 * e);
+                self.draw_circle_filled(px, py, 3.6, [248.0, 252.0, 255.0], 0.94 * e);
+            }
+        }
+    }
+
+    /// Draw a single NodeDSP scratch-style module card with category header bar, live readout, mini-meter & ports.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_dsp_node(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        header_col: [f32; 3],
+        title: &str,
+        line1: &str,
+        line2: &str,
+        meter: f32,
+        has_in: bool,
+        has_out: bool,
+        alpha: f32,
+    ) {
+        if alpha <= 0.005 {
+            return;
+        }
+        // Soft card drop shadow
+        self.draw_rect_filled(x + 4.0, y + 6.0, w, h, [6.0, 8.0, 14.0], 0.45 * alpha);
+        // Card body
+        self.draw_rect_filled(x, y, w, h, [26.0, 31.0, 44.0], 0.97 * alpha);
+        // Category-colored top header bar (matches NodeDSP editor.rs!)
+        self.draw_rect_filled(x, y, w, 30.0, header_col, 0.92 * alpha);
+        self.draw_rect_stroke(x, y, w, h, [66.0, 76.0, 102.0], 1.5, 0.92 * alpha);
+
+        self.draw_text(
+            NeonWeight::Medium,
+            title,
+            x + 12.0,
+            y + 15.0,
+            13.5,
+            0.8,
+            TextAlign::Left,
+            [14.0, 16.0, 22.0],
+            0.96 * alpha,
+        );
+        self.draw_text(
+            NeonWeight::Regular,
+            line1,
+            x + 12.0,
+            y + 50.0,
+            13.0,
+            0.35,
+            TextAlign::Left,
+            [218.0, 226.0, 242.0],
+            0.94 * alpha,
+        );
+        self.draw_text(
+            NeonWeight::Regular,
+            line2,
+            x + 12.0,
+            y + 70.0,
+            12.0,
+            0.3,
+            TextAlign::Left,
+            [146.0, 158.0, 184.0],
+            0.92 * alpha,
+        );
+
+        // Live DSP node mini signal-level meter bar along bottom of node card
+        let bar_x = x + 12.0;
+        let bar_y = y + h - 18.0;
+        let bar_w = w - 24.0;
+        self.draw_rect_filled(bar_x, bar_y, bar_w, 6.0, [14.0, 18.0, 26.0], 0.95 * alpha);
+        let fill_w = (bar_w * meter.clamp(0.0, 1.0)).max(2.0);
+        self.draw_rect_filled(bar_x, bar_y, fill_w, 6.0, header_col, 0.92 * alpha);
+
+        // Circular left/right NodeDSP ports
+        let port_y = y + 58.0;
+        if has_in {
+            self.draw_circle_filled(x, port_y, 7.0, [18.0, 22.0, 32.0], alpha);
+            self.draw_circle_filled(x, port_y, 4.8, [78.0, 168.0, 222.0], alpha);
+        }
+        if has_out {
+            self.draw_circle_filled(x + w, port_y, 7.0, [18.0, 22.0, 32.0], alpha);
+            self.draw_circle_filled(x + w, port_y, 4.8, [78.0, 168.0, 222.0], alpha);
+        }
+    }
+
+    /// Render the Act 3 cut to our live NodeDSP visual scratch-style DSP mixer showing the exact
+    /// ElephantEngine configuration (Stereo Ping-Pong Echo + Analog LP Damp + All-Pass Diffuser + 8x8 Hadamard FDN)!
+    #[allow(clippy::too_many_arguments)]
+    fn draw_nodedsp_mixer_cut(
+        &mut self,
+        cfg: &ElephantConfig,
+        t: f32,
+        in_rms: f32,
+        echo_rms: f32,
+        rev_rms: f32,
+        out_rms: f32,
+        alpha: f32,
+    ) {
+        if alpha <= 0.005 {
+            return;
+        }
+        let x = UNIT_X;
+        let y = UNIT_Y;
+        let w = UNIT_W;
+        let h = UNIT_H;
+
+        self.draw_unit_shadow(alpha);
+
+        // Dark NodeDSP dot-grid workspace canvas
+        self.draw_rect_filled(x, y, w, h, [16.0, 20.0, 29.0], 0.98 * alpha);
+        // Dot grid (24px spacing matching NodeDSP editor.rs!)
+        let mut gy = y + 56.0;
+        while gy < y + h - 14.0 {
+            let mut gx = x + 20.0;
+            while gx < x + w - 14.0 {
+                self.blend_px(gx as i32, gy as i32, [64.0, 74.0, 98.0], 0.65 * alpha);
+                self.blend_px(gx as i32 + 1, gy as i32, [64.0, 74.0, 98.0], 0.45 * alpha);
+                gx += 24.0;
+            }
+            gy += 24.0;
+        }
+
+        // Top NodeDSP Window Chrome Bar
+        self.draw_rect_filled(x, y, w, 44.0, [24.0, 29.0, 42.0], 0.98 * alpha);
+        self.draw_line(x, y + 44.0, x + w, y + 44.0, [58.0, 68.0, 94.0], 1.5, alpha);
+        self.draw_text(
+            NeonWeight::Medium,
+            "NODE DSP MIXER",
+            x + 20.0,
+            y + 22.0,
+            16.5,
+            1.6,
+            TextAlign::Left,
+            [236.0, 240.0, 250.0],
+            0.96 * alpha,
+        );
+        self.draw_text(
+            NeonWeight::Regular,
+            "PATCH: NEON ELEPHANT  ·  6 NODES  ·  8 WIRES  ·  LOCK-FREE",
+            x + w - 20.0,
+            y + 22.0,
+            13.0,
+            0.7,
+            TextAlign::Right,
+            [138.0, 152.0, 182.0],
+            0.92 * alpha,
+        );
+
+        // NodeDSP category colors (verbatim from plugins/node_dsp/src/editor.rs!)
+        let col_source = [86.0, 174.0, 232.0];
+        let col_time = [166.0, 130.0, 232.0];
+        let col_mod = [88.0, 196.0, 145.0];
+        let col_probe = [233.0, 196.0, 106.0];
+        let wire_audio = [78.0, 168.0, 222.0];
+        let wire_fb = [232.0, 118.0, 158.0];
+        let wire_send = [88.0, 196.0, 145.0];
+
+        // Clean 3-column × 2-row patch layout inside 976x590 window
+        let nw = 204.0;
+        let nh = 112.0;
+
+        let n_in = (x + 36.0, y + 236.0);
+        let n_echo = (x + 292.0, y + 108.0);
+        let n_diff = (x + 292.0, y + 364.0);
+        let n_fdn = (x + 538.0, y + 364.0);
+        let n_mix = (x + 538.0, y + 108.0);
+        let n_out = (x + 754.0, y + 236.0); // slightly narrower final out card (`nw_out = 186`)
+        let nw_out = 186.0;
+
+        let in_port = |pos: (f32, f32)| (pos.0, pos.1 + 58.0);
+        let out_port = |pos: (f32, f32), width: f32| (pos.0 + width, pos.1 + 58.0);
+
+        let p_in = (in_rms * 3.8).clamp(0.0, 1.0);
+        let p_ec = (echo_rms * 4.5 + cfg.echo_mix * 0.25).clamp(0.0, 1.0);
+        let p_rv = (rev_rms * 4.2 + cfg.reverb_mix * 0.25).clamp(0.0, 1.0);
+        let p_ou = (out_rms * 3.5).clamp(0.0, 1.0);
+
+        // 1. Draw live cubic Bezier patch cables FIRST (behind node cards!)
+        let speed = t * 1.15;
+        // Audio In -> Ping-Pong Echo
+        self.draw_dsp_wire(out_port(n_in, nw), in_port(n_echo), wire_audio, alpha, speed, p_in, 0.0);
+        // Audio In -> All-Pass Diffuser (Reverb branch)
+        self.draw_dsp_wire(out_port(n_in, nw), in_port(n_diff), wire_audio, alpha, speed + 0.15, p_in, 0.0);
+        // Audio In -> Equal-Power Mix (Dry path)
+        self.draw_dsp_wire(out_port(n_in, nw), (n_mix.0, n_mix.1 + 78.0), [142.0, 154.0, 182.0], alpha * 0.8, speed + 0.3, p_in, 0.0);
+        // Ping-Pong Echo -> Self Feedback + Analog LP Loop (glowing coral loop underneath Echo node!)
+        self.draw_dsp_wire(out_port(n_echo, nw), in_port(n_echo), wire_fb, alpha, speed * 1.35, p_ec, 102.0);
+        // Ping-Pong Echo -> Equal-Power Mix
+        self.draw_dsp_wire(out_port(n_echo, nw), in_port(n_mix), wire_audio, alpha, speed + 0.2, p_ec, 0.0);
+        // Ping-Pong Echo -> All-Pass Diffuser (70% cross-send so echoes bloom into the reverb hall!)
+        self.draw_dsp_wire(out_port(n_echo, nw), (n_diff.0, n_diff.1 + 38.0), wire_send, alpha * 0.9, speed + 0.4, p_ec, 0.0);
+        // All-Pass Diffuser -> 8-Ch Hadamard FDN
+        self.draw_dsp_wire(out_port(n_diff, nw), in_port(n_fdn), wire_audio, alpha, speed + 0.1, p_rv, 0.0);
+        // 8-Ch Hadamard FDN -> Equal-Power Mix
+        self.draw_dsp_wire(out_port(n_fdn, nw), (n_mix.0, n_mix.1 + 92.0), wire_fb, alpha, speed + 0.35, p_rv, 0.0);
+        // Equal-Power Mix -> Stereo Out
+        self.draw_dsp_wire(out_port(n_mix, nw), in_port(n_out), col_probe, alpha, speed + 0.5, p_ou, 0.0);
+
+        // 2. Draw all 6 live NodeDSP module cards with real-time parameter values & RMS meters!
+        let echo_l1 = format!("TIME {:.0}ms  ·  FB {:.0}%", cfg.echo_time_ms, cfg.echo_feedback * 100.0);
+        let lp_khz = (6.8 - cfg.echo_feedback * 3.2).max(2.0);
+        let echo_l2 = format!("LP DAMP {:.1}kHz · PING-PONG", lp_khz);
+        let rt60 = 0.30 + cfg.reverb_space * 2.4 + cfg.reverb_space.powi(3) * 15.5;
+        let fdn_l1 = format!("SPACE {:.0}%  ·  RT60 {:.1}s", cfg.reverb_space * 100.0, rt60);
+        let mix_l1 = format!("ECHO {:.0}%  ·  REV {:.0}%", cfg.echo_mix * 100.0, cfg.reverb_mix * 100.0);
+        let dry_pct = (1.0 - cfg.echo_mix.max(cfg.reverb_mix).powi(2)).sqrt() * 100.0;
+        let mix_l2 = format!("DRY {:.0}% · EQUAL-POWER", dry_pct);
+
+        self.draw_dsp_node(n_in.0, n_in.1, nw, nh, col_source, "AUDIO IN", "STEREO L / R", "44.1 kHz · 32-BIT", p_in, false, true, alpha);
+        self.draw_dsp_node(n_echo.0, n_echo.1, nw, nh, col_time, "PING-PONG ECHO", &echo_l1, &echo_l2, p_ec, true, true, alpha);
+        self.draw_dsp_node(n_diff.0, n_diff.1, nw, nh, col_mod, "ALL-PASS DIFF", "4x SCHROEDER", "PRE-DELAY + SMEAR", p_in.max(p_rv), true, true, alpha);
+        self.draw_dsp_node(n_fdn.0, n_fdn.1, nw, nh, col_time, "8-CH FDN REVERB", &fdn_l1, "HADAMARD 8x8 + MOD", p_rv, true, true, alpha);
+        self.draw_dsp_node(n_mix.0, n_mix.1, nw, nh, col_probe, "STEREO MIXER", &mix_l1, &mix_l2, p_ou, true, true, alpha);
+        self.draw_dsp_node(n_out.0, n_out.1, nw_out, nh, col_probe, "AUDIO OUT", "STEREO BUS", "ZERO-ALLOC RT", p_ou, true, false, alpha);
+
+        // Crisp dark window border
+        self.draw_rect_stroke(x, y, w, h, [72.0, 84.0, 114.0], 2.0, alpha);
+    }
+
     fn to_bgra_bytes(&mut self, fade: f32) -> &[u8] {
         let f = fade.clamp(0.0, 1.0);
         for (i, &[r, g, b]) in self.rgb.iter().enumerate() {
@@ -870,18 +1154,17 @@ fn main() -> io::Result<()> {
             smooth_ghosts[g] += (tel.echo_ghosts[g] - smooth_ghosts[g]) * k;
         }
 
-        // 2. Compute smooth 4-act process timeline variables!
-        // Act 1 (0.0..4.2s): Vector drawing on crisp Inkscape drafting grid
-        let p_body = ease_in_out((t - 0.15) / 2.05);
-        let p_ear = ease_in_out((t - 2.20) / 0.85);
-        let p_tusk = ease_in_out((t - 3.05) / 0.55);
-        let p_eye = ease_in_out((t - 3.55) / 0.28);
+        // 2. Compute smooth 5-act process timeline variables!
+        // Act 1 (0.0..3.4s): Vector drawing on crisp Inkscape drafting grid
+        let p_body = ease_in_out((t - 0.12) / 1.65);
+        let p_ear = ease_in_out((t - 1.77) / 0.68);
+        let p_tusk = ease_in_out((t - 2.45) / 0.45);
+        let p_eye = ease_in_out((t - 2.90) / 0.22);
 
-        // Act 2 (4.2..7.4s): Lights dim into dark smoked glass & neon tubes flicker/ignite!
-        let dark_reveal = ease_in_out((t - 4.20) / 0.95);
-        let raw_ig = ease_in_out((t - 4.55) / 1.10);
-        // Subtle authentic gas-discharge neon strike flicker right during ignition (4.55..5.45s)
-        let strike_flicker = if t > 4.55 && t < 5.45 {
+        // Act 2 (3.4..6.0s): Lights dim into dark smoked glass & neon tubes flicker/ignite!
+        let dark_reveal = ease_in_out((t - 3.40) / 0.78);
+        let raw_ig = ease_in_out((t - 3.70) / 0.90);
+        let strike_flicker = if t > 3.70 && t < 4.50 {
             let flick = ((t * 43.0).sin() * (t * 71.0).cos()).abs();
             if flick < 0.28 { 0.42 } else { 1.0 }
         } else {
@@ -889,63 +1172,96 @@ fn main() -> io::Result<()> {
         };
         let neon_ignition = (raw_ig * strike_flicker).clamp(0.0, 1.0);
 
-        // Act 3 (7.4..10.6s): Layer-by-layer hardware assembly!
-        let chamber_reveal = ease_in_out((t - 7.35) / 0.90);
-        let sheen_reveal = ease_in_out((t - 7.80) / 0.85);
-        let chassis_reveal = ease_in_out((t - 8.20) / 0.95);
-        let header_reveal = ease_in_out((t - 8.75) / 0.70);
-        // 5 knobs pop into place cleanly one-by-one between 9.20s and 10.55s!
+        // Act 3 (6.0..9.6s): Smooth cut to live NodeDSP visual patch mixer showing the exact DSP graph!
+        let nodedsp_in = ease_in_out((t - 6.00) / 0.35);
+        let nodedsp_out = 1.0 - ease_in_out((t - 9.25) / 0.35);
+        let nodedsp_alpha = (nodedsp_in * nodedsp_out).clamp(0.0, 1.0);
+
+        // Act 4 (9.6..12.6s): Layer-by-layer hardware VST assembly!
+        let chamber_reveal = ease_in_out((t - 9.55) / 0.75);
+        let sheen_reveal = ease_in_out((t - 9.95) / 0.70);
+        let chassis_reveal = ease_in_out((t - 10.20) / 0.80);
+        let header_reveal = ease_in_out((t - 10.65) / 0.60);
         let knob_reveals = [
-            ease_in_out((t - 9.20) / 0.42),
-            ease_in_out((t - 9.42) / 0.42),
-            ease_in_out((t - 9.64) / 0.42),
-            ease_in_out((t - 9.86) / 0.42),
-            ease_in_out((t - 10.08) / 0.42),
+            ease_in_out((t - 11.05) / 0.38),
+            ease_in_out((t - 11.25) / 0.38),
+            ease_in_out((t - 11.45) / 0.38),
+            ease_in_out((t - 11.65) / 0.38),
+            ease_in_out((t - 11.85) / 0.38),
         ];
 
         // 3. Studio Background + Act 1 Inkscape Drafting Grid
-        let gallery_t = ease_in_out((t - 7.4) / 1.4);
-        let grid_alpha = (1.0 - ease_in_out((t - 4.1) / 0.85)).clamp(0.0, 1.0);
+        let gallery_t = ease_in_out((t - 6.0) / 1.2);
+        let grid_alpha = (1.0 - ease_in_out((t - 3.30) / 0.70)).clamp(0.0, 1.0);
         frame.clear_studio_bg(gallery_t, grid_alpha);
 
         let cx = WIDTH as f32 * 0.5;
         let ink_dark = [30.0, 30.0, 34.0];
         let ink_mid = [86.0, 86.0, 94.0];
 
-        // Top Reel Title & Live Build Step Indicator
+        // Persistent Top Hook & Setup Description (stays steady across all 5 acts!)
+        frame.draw_text(
+            NeonWeight::Medium,
+            "DAY 5 OF DAILY VSTS",
+            cx,
+            174.0,
+            23.0,
+            3.8,
+            TextAlign::Center,
+            ink_mid,
+            0.94,
+        );
         frame.draw_text(
             NeonWeight::Light,
             "NEON ELEPHANT",
             cx,
-            240.0,
-            78.0,
+            250.0,
+            80.0,
             9.5,
             TextAlign::Center,
             ink_dark,
             0.96,
         );
-        frame.draw_line(cx - 240.0, 294.0, cx + 240.0, 294.0, [168.0, 168.0, 164.0], 1.5, 0.85);
-
-        let step_caption = if t < 4.2 {
-            "01  ·  INKSCAPE VECTOR ART  (elephant.svg)"
-        } else if t < 7.35 {
-            "02  ·  REAL-TIME GLASS NEON SHADER"
-        } else if t < 10.6 {
-            "03  ·  ASSEMBLING THE HARDWARE VST"
-        } else {
-            "04  ·  LIVE STEREO ECHO & FDN REVERB"
-        };
+        frame.draw_line(cx - 250.0, 306.0, cx + 250.0, 306.0, [168.0, 168.0, 164.0], 1.5, 0.85);
         frame.draw_text(
             NeonWeight::Medium,
-            step_caption,
+            "REVERB & ECHO  ·  INKSCAPE SVG TO RUST VST",
             cx,
-            336.0,
-            21.5,
+            346.0,
+            21.0,
             2.2,
             TextAlign::Center,
             ink_mid,
             0.94,
         );
+
+        // Live 5-Act Process Step Tag neatly above the hero unit
+        let step_caption = if t < 3.4 {
+            "01  ·  INKSCAPE VECTOR ART  (elephant.svg)"
+        } else if t < 6.0 {
+            "02  ·  REAL-TIME GLASS NEON SHADER"
+        } else if t < 9.6 {
+            "03  ·  NODE DSP MIXER CONFIGURATION"
+        } else if t < 12.6 {
+            "04  ·  ASSEMBLING THE HARDWARE VST"
+        } else {
+            "05  ·  LIVE STEREO ECHO & FDN REVERB"
+        };
+        frame.draw_text(
+            NeonWeight::Regular,
+            step_caption,
+            cx,
+            534.0,
+            19.5,
+            2.0,
+            TextAlign::Center,
+            [102.0, 102.0, 110.0],
+            0.92,
+        );
+
+        // Skip drawing the underlying VST layers when the NodeDSP Mixer cut is 100% opaque
+        let vst_vis = 1.0 - nodedsp_alpha;
+        if vst_vis > 0.005 {
 
         // 4. Hardware Enclosure Layer (Act 3+)
         if chassis_reveal > 0.005 {
@@ -1058,7 +1374,7 @@ fn main() -> io::Result<()> {
         }
 
         // Overlay the exact live-traced Inkscape vector strokes (fading smoothly out as neon ignites!)
-        let vector_alpha = (1.0 - ease_in_out((t - 4.45) / 0.70)).clamp(0.0, 1.0);
+        let vector_alpha = (1.0 - ease_in_out((t - 3.65) / 0.65)).clamp(0.0, 1.0);
         if vector_alpha > 0.005 {
             // Subtle light ink color shifts to luminous guide outline right as background dims
             let dim_mix = dark_reveal;
@@ -1123,6 +1439,20 @@ fn main() -> io::Result<()> {
         frame.draw_gallery_knob(cx, knob_y, cfg.echo_mix, "ECHO MIX", &emix_str, knob_reveals[2]);
         frame.draw_gallery_knob(cx + spacing, knob_y, cfg.reverb_space, "SPACE", &space_str, knob_reveals[3]);
         frame.draw_gallery_knob(cx + spacing * 2.0, knob_y, cfg.reverb_mix, "REVERB MIX", &rmix_str, knob_reveals[4]);
+        } // end if vst_vis > 0.005
+
+        // Act 3 Cut: Live NodeDSP Visual Scratch-Style DSP Mixer showing exact ElephantEngine patch!
+        if nodedsp_alpha > 0.005 {
+            frame.draw_nodedsp_mixer_cut(
+                &cfg,
+                t,
+                tel.input_rms,
+                tel.echo_rms,
+                tel.reverb_rms,
+                tel.output_rms,
+                nodedsp_alpha,
+            );
+        }
 
         // 7. Live Stereo Audio Output Waveform (dry charcoal -> luminous coral-pink L + ice-cyan R as FX bloom!)
         let wx = 104.0;
@@ -1184,12 +1514,13 @@ fn main() -> io::Result<()> {
         let bytes = frame.to_bgra_bytes(fade);
 
         if let Some(dir) = preview_dir {
-            // Export 4 representative process keyframes (one from each Act!)
-            let k1 = (FPS as f32 * 2.55) as usize;  // Act 1: Mid Inkscape drawing (body + ear tracing)
-            let k2 = (FPS as f32 * 6.00) as usize;  // Act 2: Neon tubes ignited, dark smoked canvas
-            let k3 = (FPS as f32 * 9.55) as usize;  // Act 3: Layer-by-layer hardware & knobs assembling
-            let k4 = (FPS as f32 * 13.30) as usize; // Act 4: Full VST with live infinity-mirror echoes!
-            if frame_idx == k1 || frame_idx == k2 || frame_idx == k3 || frame_idx == k4 {
+            // Export 5 representative process keyframes (one from each Act, including NodeDSP Mixer cut!)
+            let k1 = (FPS as f32 * 2.10) as usize;  // Act 1: Mid Inkscape drawing
+            let k2 = (FPS as f32 * 5.10) as usize;  // Act 2: Neon tubes ignited
+            let k3 = (FPS as f32 * 7.80) as usize;  // Act 3: Cut to live NodeDSP Mixer configuration!
+            let k4 = (FPS as f32 * 11.40) as usize; // Act 4: Hardware & knobs assembling
+            let k5 = (FPS as f32 * 15.00) as usize; // Act 5: Full VST with live infinity-mirror echoes!
+            if frame_idx == k1 || frame_idx == k2 || frame_idx == k3 || frame_idx == k4 || frame_idx == k5 {
                 write_ppm_from_bgra(&format!("{dir}/neon_stinger_{frame_idx:04}.ppm"), bytes)?;
             }
         }

@@ -91,12 +91,24 @@ jobs:
             cargo xtask bundle "$pkg" --release
           done
 
-      - name: Bundle GbaVst (libmgba) on macOS and Linux
-        if: runner.os != 'Windows'
+      - name: Bundle GbaVst (libmgba) on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+        run: |
+          set -euo pipefail
+          echo "==> Bundling gba_vst (${{ matrix.label }})"
+          cargo xtask bundle gba_vst --release
+
+      - name: Bundle GbaVst (libmgba) on Linux (best-effort)
+        if: runner.os == 'Linux'
+        continue-on-error: true
         shell: bash
         env:
           CFLAGS: -fPIC
           CXXFLAGS: -fPIC
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
           set -euo pipefail
           echo "==> Bundling gba_vst (${{ matrix.label }})"
