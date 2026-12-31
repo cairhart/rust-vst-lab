@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       plugins:
-        description: "Space-separated plugin packages to bundle (leave default for all)"
+        description: "Space-separated pure-Rust plugin packages to bundle"
         required: false
-        default: "orbit_arp bellify gba_vst wool_filter neon_elephant node_dsp"
+        default: "orbit_arp bellify wool_filter neon_elephant node_dsp"
 
 permissions:
   contents: write
@@ -42,21 +42,30 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
 
-      - name: Install Linux audio, X11, OpenGL, GTK3, and CMake dev libraries
+      - name: Install Linux audio, X11/Wayland, OpenGL, GTK3, Clang, and CMake dev libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
+            clang \
+            libclang-dev \
             cmake \
             pkg-config \
             libasound2-dev \
             libgl1-mesa-dev \
             libglu1-mesa-dev \
             libgtk-3-dev \
+            libwayland-dev \
             libx11-dev \
+            libx11-xcb-dev \
             libxcb1-dev \
             libxcb-dri2-0-dev \
+            libxcb-glx0-dev \
             libxcb-icccm4-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-util-dev \
+            libxcb-xfixes0-dev \
             libxcursor-dev \
             libxi-dev \
             libxrandr-dev \
@@ -67,16 +76,44 @@ jobs:
         run: |
           command -v cmake >/dev/null 2>&1 || brew install cmake
 
-      - name: Bundle VST3 and CLAP plugins
+      - name: Bundle pure-Rust VST3 and CLAP plugins
         shell: bash
         env:
-          PLUGINS: ${{ github.event.inputs.plugins || 'orbit_arp bellify gba_vst wool_filter neon_elephant node_dsp' }}
+          PLUGINS: ${{ github.event.inputs.plugins || 'orbit_arp bellify wool_filter neon_elephant node_dsp' }}
         run: |
           set -euo pipefail
           for pkg in $PLUGINS; do
             echo "==> Bundling $pkg (${{ matrix.label }})"
             cargo xtask bundle "$pkg" --release
           done
+
+      - name: Bundle GbaVst (libmgba) on macOS and Linux
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          CFLAGS: -fPIC
+          CXXFLAGS: -fPIC
+        run: |
+          set -euo pipefail
+          echo "==> Bundling gba_vst (${{ matrix.label }})"
+          cargo xtask bundle gba_vst --release
+
+      - name: Bundle GbaVst (libmgba) on Windows (best-effort via vcpkg zlib)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: bash
+        env:
+          LIBCLANG_PATH: C:/Program Files/LLVM/bin
+        run: |
+          set -euo pipefail
+          vcpkg install zlib:x64-windows-static-md
+          ZLIB_LIB_DIR="$(cygpath -u "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows-static-md/lib"
+          cp "$ZLIB_LIB_DIR/zlib.lib" "$ZLIB_LIB_DIR/z.lib"
+          export CMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          export VCPKG_TARGET_TRIPLET="x64-windows-static-md"
+          export RUSTFLAGS="-L native=$VCPKG_INSTALLATION_ROOT\\installed\\x64-windows-static-md\\lib"
+          echo "==> Bundling gba_vst (${{ matrix.label }})"
+          cargo xtask bundle gba_vst --release
 
       - name: Package platform release archives
         shell: bash
