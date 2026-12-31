@@ -1,0 +1,19 @@
+[package]
+name = "bellify"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "bellify_standalone"
+path = "src/main.rs"
+
+[dependencies]
+dsp_core = { path = "../../crates/dsp_core" }
+nih_plug.workspace = true
+nih_plug_egui.workspace = true
+png = "0.17"

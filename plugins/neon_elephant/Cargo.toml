@@ -1,0 +1,19 @@
+[package]
+name = "neon_elephant"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "neon_elephant_standalone"
+path = "src/main.rs"
+
+[dependencies]
+ab_glyph = "0.2"
+dsp_core = { path = "../../crates/dsp_core" }
+nih_plug.workspace = true
+nih_plug_egui.workspace = true

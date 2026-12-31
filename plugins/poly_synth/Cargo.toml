@@ -1,0 +1,17 @@
+[package]
+name = "poly_synth"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "poly_synth_standalone"
+path = "src/main.rs"
+
+[dependencies]
+dsp_core = { path = "../../crates/dsp_core" }
+nih_plug.workspace = true

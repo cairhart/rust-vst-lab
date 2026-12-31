@@ -1,0 +1,16 @@
+[package]
+name = "chord_gen"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "chord_gen_standalone"
+path = "src/main.rs"
+
+[dependencies]
+nih_plug.workspace = true

@@ -1,0 +1,133 @@
+name: Build Cross-Platform Plugins (macOS / Windows / Linux)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      plugins:
+        description: "Space-separated plugin packages to bundle (leave default for all)"
+        required: false
+        default: "orbit_arp bellify gba_vst wool_filter neon_elephant node_dsp"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            label: macos-arm64
+          - os: windows-latest
+            label: windows-x86_64
+          - os: ubuntu-latest
+            label: linux-x86_64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux audio, X11, OpenGL, GTK3, and CMake dev libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake \
+            pkg-config \
+            libasound2-dev \
+            libgl1-mesa-dev \
+            libglu1-mesa-dev \
+            libgtk-3-dev \
+            libx11-dev \
+            libxcb1-dev \
+            libxcb-dri2-0-dev \
+            libxcb-icccm4-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxrandr-dev \
+            zlib1g-dev
+
+      - name: Ensure CMake is installed on macOS
+        if: runner.os == 'macOS'
+        run: |
+          command -v cmake >/dev/null 2>&1 || brew install cmake
+
+      - name: Bundle VST3 and CLAP plugins
+        shell: bash
+        env:
+          PLUGINS: ${{ github.event.inputs.plugins || 'orbit_arp bellify gba_vst wool_filter neon_elephant node_dsp' }}
+        run: |
+          set -euo pipefail
+          for pkg in $PLUGINS; do
+            echo "==> Bundling $pkg (${{ matrix.label }})"
+            cargo xtask bundle "$pkg" --release
+          done
+
+      - name: Package platform release archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          LABEL="${{ matrix.label }}"
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            pwsh -NoProfile -Command "
+              Get-ChildItem -Path target/bundled | ForEach-Object {
+                \$name = \$_.BaseName
+                \$ext = \$_.Extension.TrimStart('.')
+                Compress-Archive -Path \$_.FullName -DestinationPath \"dist/\${name}-\${ext}-${LABEL}.zip\" -Force
+              }
+              Compress-Archive -Path target/bundled/* -DestinationPath \"dist/rust-vst-lab-all-${LABEL}.zip\" -Force
+            "
+          else
+            (
+              cd target/bundled
+              for item in *.vst3 *.clap; do
+                [ -e "$item" ] || continue
+                base="${item%.*}"
+                ext="${item##*.}"
+                zip -r "../../dist/${base}-${ext}-${LABEL}.zip" "$item"
+              done
+              zip -r "../../dist/rust-vst-lab-all-${LABEL}.zip" *.vst3 *.clap
+            )
+          fi
+          ls -lh dist/
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugins-${{ matrix.label }}
+          path: dist/*.zip
+          retention-days: 30
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-dist
+          merge-multiple: true
+
+      - name: Create GitHub Release with VST3/CLAP downloads
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: all-dist/*.zip

@@ -1,0 +1,12 @@
+/target
+.DS_Store
+**/*.rs.bk
+*.mp4
+*.mov
+*.wav
+*.aif
+*.aiff
+*.ppm
+*.gba
+*.sav
+*.bin

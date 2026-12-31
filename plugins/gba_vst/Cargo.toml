@@ -1,0 +1,20 @@
+[package]
+name = "gba_vst"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "gba_vst_standalone"
+path = "src/main.rs"
+
+[dependencies]
+mgba = "0.1"
+mgba-sys = "0.1"
+nih_plug.workspace = true
+nih_plug_egui.workspace = true
+rfd = "0.15"

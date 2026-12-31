@@ -1,0 +1,23 @@
+[poly_synth]
+name = "PolySynth"
+
+[chord_gen]
+name = "ChordGen"
+
+[node_dsp]
+name = "NodeDSP"
+
+[orbit_arp]
+name = "OrbitArp"
+
+[bellify]
+name = "Bellify"
+
+[gba_vst]
+name = "GbaVst"
+
+[wool_filter]
+name = "WoolFilter"
+
+[neon_elephant]
+name = "NeonElephant"
