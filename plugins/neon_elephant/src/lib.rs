@@ -51,7 +51,7 @@ impl Default for NeonElephantParams {
             echo_feedback: FloatParam::new(
                 "Feedback",
                 0.48,
-                FloatRange::Linear { min: 0.0, max: 0.90 },
+                FloatRange::Linear { min: 0.0, max: 0.96 },
             )
             .with_unit("%")
             .with_value_to_string(formatters::v2s_f32_percentage(0))

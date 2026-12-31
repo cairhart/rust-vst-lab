@@ -201,6 +201,84 @@ pub fn generate_neon_knob_rgba() -> Vec<u8> {
     out
 }
 
+/// Exact stage-space (`STAGE_W x STAGE_H`) vector polylines & SVG anchor vertices parsed directly
+/// from `assets/elephant.svg` so the process stinger draws the exact contours before neon ignition.
+#[derive(Clone, Debug)]
+pub struct ElephantStagePaths {
+    pub body: Vec<(f32, f32)>,
+    pub ear: Vec<(f32, f32)>,
+    pub tusk: Vec<(f32, f32)>,
+    pub eye: Vec<(f32, f32)>,
+    pub body_anchors: Vec<(f32, f32)>,
+    pub ear_anchors: Vec<(f32, f32)>,
+    pub tusk_anchors: Vec<(f32, f32)>,
+    pub floor_y: f32,
+}
+
+/// Compute the exact stage-space coordinates of all `elephant.svg` contours (1:1 aligned with `NeonElephantRenderer`).
+pub fn elephant_stage_paths() -> ElephantStagePaths {
+    let raw_paths = extract_svg_paths(ELEPHANT_SVG);
+    let (body_svg, body_anc) = raw_paths
+        .first()
+        .map(|d| parse_svg_path_d_with_anchors(d))
+        .unwrap_or_default();
+    let (ear_svg, ear_anc) = raw_paths
+        .get(1)
+        .map(|d| parse_svg_path_d_with_anchors(d))
+        .unwrap_or_default();
+    let (tusk_svg, tusk_anc) = raw_paths
+        .get(3)
+        .map(|d| parse_svg_path_d_with_anchors(d))
+        .unwrap_or_default();
+    let mut eye_svg = Vec::with_capacity(33);
+    for i in 0..=32 {
+        let a = (i as f32 / 32.0) * TAU;
+        eye_svg.push((129.68607 + 1.7503638 * a.cos(), 97.543007 + 2.0686119 * a.sin()));
+    }
+
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for poly in [&body_svg, &ear_svg, &tusk_svg, &eye_svg] {
+        for &(x, y) in poly {
+            min_x = min_x.min(x);
+            max_x = max_x.max(x);
+            min_y = min_y.min(y);
+            max_y = max_y.max(y);
+        }
+    }
+    let svg_w = (max_x - min_x).max(1.0);
+    let svg_h = (max_y - min_y).max(1.0);
+
+    let floor_y = STAGE_H as f32 - 28.0;
+    let target_h = STAGE_H as f32 * 0.72;
+    let scale = target_h / svg_h;
+    let draw_w = svg_w * scale;
+    let draw_h = svg_h * scale;
+    let elephant_cx = STAGE_W as f32 * 0.50;
+    let elephant_cy = floor_y - draw_h * 0.5 - 4.0;
+    let ox = elephant_cx - draw_w * 0.5 - min_x * scale;
+    let oy = elephant_cy - draw_h * 0.5 - min_y * scale;
+
+    let map_poly = |poly: &[(f32, f32)]| -> Vec<(f32, f32)> {
+        poly.iter()
+            .map(|&(x, y)| (x * scale + ox, y * scale + oy))
+            .collect()
+    };
+
+    ElephantStagePaths {
+        body: map_poly(&body_svg),
+        ear: map_poly(&ear_svg),
+        tusk: map_poly(&tusk_svg),
+        eye: map_poly(&eye_svg),
+        body_anchors: map_poly(&body_anc),
+        ear_anchors: map_poly(&ear_anc),
+        tusk_anchors: map_poly(&tusk_anc),
+        floor_y,
+    }
+}
+
 /// Real-time smoked-glass infinity-mirror neon sculpture renderer matching Concept B:
 /// - Deeply recessed 3D dark anodized chamber with slanted sidewalls, floor ledge, and diagonal glass sheen
 /// - User's exact `elephant.svg` bent into frosted glass neon tubes (coral-pink, ice-cyan, champagne-gold)
@@ -418,16 +496,53 @@ impl NeonElephantRenderer {
         echo_ghosts: &[f32; NUM_ECHO_GHOSTS],
         bloom_energy: f32,
     ) {
+        self.render_staged(
+            echo_time_ms,
+            echo_feedback,
+            echo_mix,
+            reverb_space,
+            reverb_mix,
+            time_s,
+            input_rms,
+            echo_ghosts,
+            bloom_energy,
+            1.0,
+            1.0,
+            1.0,
+        );
+    }
+
+    /// Staged render supporting progressive process animations (neon ignition, 3D chamber reveal, glass sheen).
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_staged(
+        &mut self,
+        echo_time_ms: f32,
+        echo_feedback: f32,
+        echo_mix: f32,
+        reverb_space: f32,
+        reverb_mix: f32,
+        time_s: f32,
+        input_rms: f32,
+        echo_ghosts: &[f32; NUM_ECHO_GHOSTS],
+        bloom_energy: f32,
+        ignition: f32,
+        chamber_alpha: f32,
+        sheen_alpha: f32,
+    ) {
+        let ig = ignition.clamp(0.0, 1.0);
+        let ch_a = chamber_alpha.clamp(0.0, 1.0);
+        let sh_a = sheen_alpha.clamp(0.0, 1.0);
+
         // Subtle authentic glass-neon transformer micro-shimmer + audio dynamics
         let buzz = 1.0 + 0.012 * (time_s * 37.0).sin() + 0.008 * (time_s * 83.0 + 1.4).sin();
         let dry_surge = (input_rms * 2.4).clamp(0.0, 1.0);
         let wet_bloom = (bloom_energy * 0.90 + reverb_mix * reverb_space * 0.22).clamp(0.0, 1.2);
 
-        let tube_gain = (1.02 + dry_surge * 0.34 + wet_bloom * 0.14) * buzz;
-        let halo_gain = 0.72 + wet_bloom * 0.42 + reverb_mix * 0.16;
+        let tube_gain = (1.02 + dry_surge * 0.34 + wet_bloom * 0.14) * buzz * ig;
+        let halo_gain = (0.72 + wet_bloom * 0.42 + reverb_mix * 0.16) * ig;
         let wall_bloom_r = 28.0 + reverb_space * 36.0 + wet_bloom * 20.0;
         let inv_bloom_r2 = 1.0 / (wall_bloom_r * wall_bloom_r);
-        let wall_bloom_amp = 0.15 + reverb_mix * (0.10 + reverb_space * 0.12) + wet_bloom * 0.18;
+        let wall_bloom_amp = (0.15 + reverb_mix * (0.10 + reverb_space * 0.12) + wet_bloom * 0.18) * ig;
 
         // Infinity-mirror receding echo reflections (Concept A & B signature optical tunnel!)
         // - Echo Time adjusts optical mirror depth step
@@ -504,10 +619,11 @@ impl NeonElephantRenderer {
                 let fx = px as f32 + 0.5;
                 let idx = row_off + px;
 
-                let bg = self.chamber_bg[idx];
-                let mut r = bg[0];
-                let mut g = bg[1];
-                let mut b = bg[2];
+                let bg_raw = self.chamber_bg[idx];
+                // Blend cleanly from pure pitch-obsidian studio backdrop -> 3D beveled interior chamber!
+                let mut r = 0.014 + (bg_raw[0] - 0.014) * ch_a;
+                let mut g = 0.015 + (bg_raw[1] - 0.015) * ch_a;
+                let mut b = 0.024 + (bg_raw[2] - 0.024) * ch_a;
 
                 // --- 1. Inward-Receding Smoked-Glass Infinity-Mirror Echo Layers ---
                 // Keep infinity-mirror reflections cleanly inside the inner recessed backplate
@@ -545,7 +661,7 @@ impl NeonElephantRenderer {
                 }
 
                 // --- 2. Glossy Bottom Ledge Reflection of the Elephant's Glowing Legs! ---
-                let fmask = self.floor_mask[idx];
+                let fmask = self.floor_mask[idx] * ch_a * ig;
                 if fmask > 0.01 {
                     let mirror_y = (2.0 * floor_y - fy).clamp(0.0, (STAGE_H - 1) as f32);
                     let db_ref = Self::sample_sdf(&self.dist_body, fx, mirror_y);
@@ -611,7 +727,7 @@ impl NeonElephantRenderer {
                 }
 
                 // --- 4. Subtle Smoked-Glass Front Pane Diagonal Sheen ---
-                let sheen = self.glass_sheen[idx];
+                let sheen = self.glass_sheen[idx] * sh_a;
                 if sheen > 0.001 {
                     r += sheen * 0.92;
                     g += sheen * 0.95;
@@ -658,6 +774,11 @@ fn extract_svg_paths(svg: &str) -> Vec<String> {
 
 /// Parse an SVG path `d` attribute (`m`/`M`, `l`/`L`, `c`/`C`, `z`/`Z`) into a dense smooth polyline.
 fn parse_svg_path_d(d: &str) -> Vec<(f32, f32)> {
+    parse_svg_path_d_with_anchors(d).0
+}
+
+/// Parse an SVG path `d` attribute into `(dense_polyline, svg_anchor_nodes)`.
+fn parse_svg_path_d_with_anchors(d: &str) -> (Vec<(f32, f32)>, Vec<(f32, f32)>) {
     let mut tokens: Vec<String> = Vec::new();
     let chars: Vec<char> = d.chars().collect();
     let mut i = 0usize;
@@ -689,6 +810,7 @@ fn parse_svg_path_d(d: &str) -> Vec<(f32, f32)> {
     }
 
     let mut pts: Vec<(f32, f32)> = Vec::new();
+    let mut anchors: Vec<(f32, f32)> = Vec::new();
     let mut idx = 0usize;
     let mut cmd = ' ';
     let mut cx = 0.0f32;
@@ -724,6 +846,7 @@ fn parse_svg_path_d(d: &str) -> Vec<(f32, f32)> {
                 sx = cx;
                 sy = cy;
                 pts.push((cx, cy));
+                anchors.push((cx, cy));
             }
             'l' | 'L' => {
                 if idx + 1 >= tokens.len() {
@@ -740,6 +863,7 @@ fn parse_svg_path_d(d: &str) -> Vec<(f32, f32)> {
                 }
                 cx = nx;
                 cy = ny;
+                anchors.push((cx, cy));
             }
             'c' | 'C' => {
                 if idx + 5 >= tokens.len() {
@@ -776,6 +900,7 @@ fn parse_svg_path_d(d: &str) -> Vec<(f32, f32)> {
                 }
                 cx = x3;
                 cy = y3;
+                anchors.push((cx, cy));
             }
             'z' | 'Z' => {
                 let segs = 10usize;
@@ -792,7 +917,7 @@ fn parse_svg_path_d(d: &str) -> Vec<(f32, f32)> {
             }
         }
     }
-    pts
+    (pts, anchors)
 }
 
 fn point_in_polygon(px: f32, py: f32, poly: &[(f32, f32)]) -> bool {

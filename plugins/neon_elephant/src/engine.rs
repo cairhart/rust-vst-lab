@@ -123,7 +123,7 @@ impl ElephantEngine {
         let sr = sr.max(8_000.0);
         let fdn_delays = FDN_BASE_MS
             .iter()
-            .map(|&ms| DelayLine::from_ms(sr, ms * 1.45 + 12.0))
+            .map(|&ms| DelayLine::from_ms(sr, ms * 1.65 + 16.0))
             .collect();
 
         Self {
@@ -220,37 +220,41 @@ impl ElephantEngine {
         }
 
         let target_ms = cfg.echo_time_ms.clamp(40.0, 1_200.0);
-        let echo_fb = cfg.echo_feedback.clamp(0.0, 0.90);
+        let echo_fb = cfg.echo_feedback.clamp(0.0, 0.96);
         let echo_mix = cfg.echo_mix.clamp(0.0, 1.0);
         let space = cfg.reverb_space.clamp(0.0, 1.0);
         let rev_mix = cfg.reverb_mix.clamp(0.0, 1.0);
 
-        // Warm echo tone darkens slightly as feedback rises so trails melt smoothly
-        let echo_lp_hz = 4_800.0 - echo_fb * 2_200.0;
+        // Crisp sparkling echo tone that warms gracefully only at very high dub feedback
+        let echo_lp_hz = 6_800.0 - echo_fb * 3_200.0;
         self.echo_lp_l
             .set_params(FilterMode::LowPass, echo_lp_hz, 0.707, 0.0);
         self.echo_lp_r
-            .set_params(FilterMode::LowPass, echo_lp_hz * 0.95, 0.707, 0.0);
+            .set_params(FilterMode::LowPass, echo_lp_hz * 0.94, 0.707, 0.0);
 
-        // FDN reverb parameters scaled smoothly by `space` (0..1)
-        let size_scale = 0.68 + space * 0.62; // 0.68x (tight club) .. 1.30x (huge neon cathedral)
-        let rt60_s = 0.55 + space * space * 6.2; // 0.55s .. 6.75s lush tail
-        let predelay_samps = ((6.0 + space * 34.0) * 0.001 * self.sr).max(1.0);
-        // Per-channel 1-pole HF absorption coefficient (warmer air damping in larger spaces)
-        let damp_hz = 7_500.0 - space * 4_200.0;
-        let damp_a = (-TAU * damp_hz / self.sr).exp().clamp(0.05, 0.92);
+        // FDN reverb parameters scaled dramatically across `space` (0..1):
+        //   0% = tight punchy 0.30s tiled club room
+        //  50% = rich lush 3.5s studio hall
+        // 100% = massive cavernous 18.0s shimmering neon cathedral!
+        let size_scale = 0.48 + space * 1.02; // 0.48x .. 1.50x
+        let rt60_s = 0.30 + space * 2.4 + space * space * space * 15.5; // 0.30s .. 18.2s!
+        let predelay_samps = ((4.0 + space * 44.0) * 0.001 * self.sr).max(1.0);
+        // Keep high frequencies airy & luminous even in huge spaces (9.5 kHz -> 5.0 kHz)
+        let damp_hz = 9_500.0 - space * 4_500.0;
+        let damp_a = (-TAU * damp_hz / self.sr).exp().clamp(0.04, 0.85);
 
         let mut fdn_gains = [0.0f32; FDN_CHANNELS];
         let mut fdn_base_samps = [0.0f32; FDN_CHANNELS];
         for c in 0..FDN_CHANNELS {
             let d_s = FDN_BASE_MS[c] * 0.001 * size_scale;
             fdn_base_samps[c] = (d_s * self.sr).max(16.0);
-            // Exact RT60 per-channel feedback gain: 10^(-3 * delay_sec / rt60)
-            fdn_gains[c] = 10.0_f32.powf(-3.0 * d_s / rt60_s).clamp(0.0, 0.965);
+            // Exact RT60 per-channel feedback gain: 10^(-3 * delay_sec / rt60), up to lush 0.992!
+            fdn_gains[c] = 10.0_f32.powf(-3.0 * d_s / rt60_s).clamp(0.0, 0.992);
         }
 
         let time_glide = 1.0 - (-1.0 / (0.045 * self.sr)).exp();
-        let mod_depth_samps = (0.00038 * self.sr) * (0.4 + 0.6 * space);
+        // Richer lush chorus modulation in larger spaces (eliminates any metallic static ring)
+        let mod_depth_samps = (0.00085 * self.sr) * (0.25 + 0.75 * space);
         let ping_decay = (-1.0 / (0.085 * self.sr)).exp();
 
         let mut in_sq = 0.0f32;
@@ -309,9 +313,9 @@ impl ElephantEngine {
             let echo_out_r = tap_r;
 
             // --- 2. 8-Channel Modulated Hadamard FDN Reverb ---
-            // Feed dry signal + 55% of echo bounces into the reverb hall so echoes bloom naturally!
-            let rev_in_l = xl + echo_out_l * echo_mix * 0.55;
-            let rev_in_r = xr + echo_out_r * echo_mix * 0.55;
+            // Feed dry signal + 70% of echo bounces into the reverb hall so echoes splash richly into the space!
+            let rev_in_l = xl + echo_out_l * echo_mix * 0.70;
+            let rev_in_r = xr + echo_out_r * echo_mix * 0.70;
 
             let pre_l = self.predelay_l.read_linear(predelay_samps);
             let pre_r = self.predelay_r.read_linear(predelay_samps);
@@ -321,7 +325,7 @@ impl ElephantEngine {
             let diff_l = self.diff_l2.process(self.diff_l1.process(pre_l));
             let diff_r = self.diff_r2.process(self.diff_r1.process(pre_r));
 
-            // Read all 8 modulated delay lines + apply HF absorption
+            // Read all 8 modulated delay lines + apply airy HF absorption
             let mut tap = [0.0f32; FDN_CHANNELS];
             for c in 0..FDN_CHANNELS {
                 self.fdn_lfo_phase[c] += FDN_LFO_HZ[c] / self.sr;
@@ -330,7 +334,6 @@ impl ElephantEngine {
                 }
                 let mod_off = (self.fdn_lfo_phase[c] * TAU).sin() * mod_depth_samps;
                 let raw = self.fdn_delays[c].read_linear((fdn_base_samps[c] + mod_off).max(8.0));
-                // 1-pole lowpass damping inside feedback loop
                 let lp = raw * (1.0 - damp_a) + self.fdn_lp_state[c] * damp_a;
                 self.fdn_lp_state[c] = if lp.abs() < 1e-24 { 0.0 } else { lp };
                 tap[c] = self.fdn_lp_state[c];
@@ -340,31 +343,29 @@ impl ElephantEngine {
             let mut mixed = tap;
             hadamard_8(&mut mixed);
 
-            // Inject stereo diffused input across all 8 channels with decorrelated polarities
-            let inj_l = diff_l * 0.36;
-            let inj_r = diff_r * 0.36;
+            // Strong lush injection across all 8 channels + gentle soft-clip safety at near-infinite decay
+            let inj_l = diff_l * 0.56;
+            let inj_r = diff_r * 0.56;
             let inj = [inj_l, inj_r, -inj_l, inj_r, inj_l, -inj_r, -inj_l, -inj_r];
             for c in 0..FDN_CHANNELS {
-                let w = inj[c] + mixed[c] * fdn_gains[c];
+                let w = (inj[c] + mixed[c] * fdn_gains[c]).tanh();
                 self.fdn_delays[c].write(if w.abs() < 1e-24 { 0.0 } else { w });
             }
 
-            // Decorrelated stereo reverb sum
-            let rev_l = self.dc_l.process_sample(
-                0.30 * (tap[0] + tap[2] - tap[4] + tap[6] + 0.5 * (tap[1] - tap[5])),
-            );
-            let rev_r = self.dc_r.process_sample(
-                0.30 * (tap[1] - tap[3] + tap[5] + tap[7] + 0.5 * (tap[2] - tap[6])),
-            );
+            // Full-bodied decorrelated stereo reverb sum (+ immediate early-reflection diffusion presence)
+            let fdn_l = 0.52 * (tap[0] + tap[2] - tap[4] + tap[6] + 0.55 * (tap[1] - tap[5]));
+            let fdn_r = 0.52 * (tap[1] - tap[3] + tap[5] + tap[7] + 0.55 * (tap[2] - tap[6]));
+            let rev_l = self.dc_l.process_sample((fdn_l + diff_l * 0.22).tanh());
+            let rev_r = self.dc_r.process_sample((fdn_r + diff_r * 0.22).tanh());
 
-            // --- 3. Musical Dry + Echo + Reverb Blend ---
-            // Keep dry punchy while scaling back gracefully only near 100% wet
-            let wet_total = (echo_mix * 0.65 + rev_mix * 0.65).min(1.0);
-            let dry_gain = 1.0 - wet_total * 0.38;
-            let yl = (xl * dry_gain + echo_out_l * echo_mix * 0.82 + rev_l * rev_mix * 0.92)
-                .clamp(-1.5, 1.5);
-            let yr = (xr * dry_gain + echo_out_r * echo_mix * 0.82 + rev_r * rev_mix * 0.92)
-                .clamp(-1.5, 1.5);
+            // --- 3. Full-Range Musical Dry / Echo / Reverb Crossfade ---
+            // True 0% (100% dry) -> 50% (lush balanced blend) -> 100% (pure 100% wet ambient wash!)
+            let max_wet = echo_mix.max(rev_mix);
+            let dry_gain = (1.0 - max_wet * max_wet).sqrt(); // Smooth equal-power dry curve: 1.0 @ 0%, 0.87 @ 50%, 0.0 @ 100%!
+            let echo_wet = (echo_mix * 1.15).min(1.15);
+            let rev_wet = (rev_mix * 1.28).min(1.28);
+            let yl = (xl * dry_gain + echo_out_l * echo_wet + rev_l * rev_wet).clamp(-1.5, 1.5);
+            let yr = (xr * dry_gain + echo_out_r * echo_wet + rev_r * rev_wet).clamp(-1.5, 1.5);
 
             out_l[i] = yl;
             out_r[i] = yr;
